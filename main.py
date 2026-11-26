@@ -3,8 +3,17 @@
 # Imports and system setup
 # ============================================================
 
+from pathlib import Path
+
 import numpy as np
+import matplotlib
+matplotlib.use("Agg")  # non-interactive backend: figures are only saved, never shown
 import matplotlib.pyplot as plt
+
+# Output folder for all generated figures and numbers.
+# Submission layout: <group>/code/main.py and <group>/results/, so results/
+# sits next to code/. The folder is created automatically on each run.
+RESULTS_DIR = Path(__file__).resolve().parent.parent / "results"
 
 # System matrices
 I2 = np.eye(2)
@@ -181,19 +190,39 @@ states_pgd, controls_pgd = simulate_mpc(
 
 
 # ============================================================
-# Plotting function
+# Figure generation
 # ============================================================
+#
+# Every figure is saved under a fixed name so the LaTeX report can include it
+# with \includegraphics{<prefix>_<kind>.pdf} (graphicspath = results/):
+#   <prefix>_states.pdf      position and velocity components over time
+#   <prefix>_controls.pdf    control inputs (with +/- umax bounds if given)
+#   <prefix>_norms.pdf       ||x_t|| and ||v_t|| over time
+#   <prefix>_trajectory.pdf  path of the robot in the plane
+# with <prefix> = "free" (unconstrained MPC) or "pgd" (constrained MPC).
 
-def plot_results(states, controls, title, umax=None):
+# All figures share one size so they line up in a 2x2 grid in the report.
+FIGSIZE = (6, 4.5)
+
+
+def save_figure(fig, name):
+    """Save a figure as results/<name>.pdf and close it."""
+    path = RESULTS_DIR / f"{name}.pdf"
+    fig.savefig(path, bbox_inches="tight")
+    plt.close(fig)
+    print("Saved", path)
+
+
+def save_results_figures(states, controls, title, prefix, umax=None):
     """
-    Plot position, velocity, control inputs and norms of position and velocity.
+    Save position/velocity, control input, norm and trajectory figures.
     """
 
     time = np.arange(len(states))
     control_time = np.arange(len(controls))
 
     # Position and velocity
-    fig, axes = plt.subplots(2, 1, figsize=(10, 7))
+    fig, axes = plt.subplots(2, 1, figsize=FIGSIZE)
 
     axes[0].plot(time, states[:, 0], label=r'$x_1$')
     axes[0].plot(time, states[:, 1], label=r'$x_2$')
@@ -210,71 +239,92 @@ def plot_results(states, controls, title, umax=None):
     axes[1].legend()
     axes[1].grid()
 
-    plt.tight_layout()
-    plt.show()
+    fig.tight_layout()
+    save_figure(fig, f"{prefix}_states")
 
     # Control inputs
-    plt.figure(figsize=(10, 4))
+    fig, ax = plt.subplots(figsize=FIGSIZE)
 
-    plt.plot(control_time, controls[:, 0], label=r'$u_1$')
-    plt.plot(control_time, controls[:, 1], label=r'$u_2$')
+    ax.plot(control_time, controls[:, 0], label=r'$u_1$')
+    ax.plot(control_time, controls[:, 1], label=r'$u_2$')
 
     if umax is not None:
-        plt.axhline(umax, linestyle='--', linewidth=1)
-        plt.axhline(-umax, linestyle='--', linewidth=1)
+        ax.axhline(umax, linestyle='--', linewidth=1, color='gray')
+        ax.axhline(-umax, linestyle='--', linewidth=1, color='gray')
 
-    plt.xlabel('Time step')
-    plt.ylabel('Control input')
-    plt.title(f'{title}: Control inputs')
-    plt.legend()
-    plt.grid()
-    plt.tight_layout()
-    plt.show()
+    ax.set_xlabel('Time step')
+    ax.set_ylabel('Control input')
+    ax.set_title(f'{title}: Control inputs')
+    ax.legend()
+    ax.grid()
+    fig.tight_layout()
+    save_figure(fig, f"{prefix}_controls")
 
     # Position and velocity norms
     position_norm = np.linalg.norm(states[:, :2], axis=1)
     velocity_norm = np.linalg.norm(states[:, 2:], axis=1)
 
-    plt.figure(figsize=(10, 4))
+    fig, ax = plt.subplots(figsize=FIGSIZE)
 
-    plt.plot(time, position_norm, label=r'$\|x_t\|_2$')
-    plt.plot(time, velocity_norm, label=r'$\|v_t\|_2$')
+    ax.plot(time, position_norm, label=r'$\|x_t\|_2$')
+    ax.plot(time, velocity_norm, label=r'$\|v_t\|_2$')
 
-    plt.xlabel('Time step')
-    plt.ylabel('Euclidean norm')
-    plt.title(f'{title}: Position and velocity norms')
-    plt.legend()
-    plt.grid()
-    plt.tight_layout()
-    plt.show()
+    ax.set_xlabel('Time step')
+    ax.set_ylabel('Euclidean norm')
+    ax.set_title(f'{title}: Position and velocity norms')
+    ax.legend()
+    ax.grid()
+    fig.tight_layout()
+    save_figure(fig, f"{prefix}_norms")
+
+    # Trajectory in the plane
+    fig, ax = plt.subplots(figsize=FIGSIZE)
+
+    ax.plot(states[:, 0], states[:, 1], linewidth=1, label='trajectory')
+    ax.plot(states[0, 0], states[0, 1], 'o', label='start $x_0$')
+    ax.plot(states[-1, 0], states[-1, 1], 's', label=f'end $x_{{{len(states) - 1}}}$')
+    ax.plot(0, 0, 'k+', markersize=12, label='origin')
+
+    ax.set_xlabel(r'$x_1$')
+    ax.set_ylabel(r'$x_2$')
+    ax.set_title(f'{title}: Trajectory in the plane')
+    ax.set_aspect('equal', adjustable='datalim')
+    ax.legend()
+    ax.grid()
+    fig.tight_layout()
+    save_figure(fig, f"{prefix}_trajectory")
 
 
 # ============================================================
-# Plot simulation results
+# Save figures and numerical results
 # ============================================================
 
-plot_results(
+RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+
+save_results_figures(
     states_free,
     controls_free,
-    title="Unconstrained MPC"
+    title="Unconstrained MPC",
+    prefix="free"
 )
 
-plot_results(
+save_results_figures(
     states_pgd,
     controls_pgd,
     title="Constrained MPC (PGD)",
+    prefix="pgd",
     umax=umax
 )
 
+summary = "\n".join([
+    "Unconstrained MPC",
+    f"Final state: {states_free[-1]}",
+    f"Maximum control magnitude: {np.max(np.abs(controls_free))}",
+    "",
+    "Constrained MPC (PGD)",
+    f"Final state: {states_pgd[-1]}",
+    f"Maximum control magnitude: {np.max(np.abs(controls_pgd))}",
+])
 
-# ============================================================
-# Numerical results
-# ============================================================
-
-print("Unconstrained MPC")
-print("Final state:", states_free[-1])
-print("Maximum control magnitude:", np.max(np.abs(controls_free)))
-
-print("\nConstrained MPC (PGD)")
-print("Final state:", states_pgd[-1])
-print("Maximum control magnitude:", np.max(np.abs(controls_pgd)))
+print(summary)
+(RESULTS_DIR / "summary.txt").write_text(summary + "\n")
