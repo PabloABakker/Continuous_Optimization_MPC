@@ -1,0 +1,7 @@
+Unconstrained MPC
+Final state: [-0.00889784  0.00845623  0.02191131  0.00170926]
+Maximum control magnitude: 0.6180339631667144
+
+Constrained MPC (PGD)
+Final state: [ 0.05187228 -0.00585525 -0.02738808  0.00085927]
+Maximum control magnitude: 0.01
